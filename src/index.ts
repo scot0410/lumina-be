@@ -1,6 +1,6 @@
 import express, { type Express, type Request, type Response } from 'express';
 import cors from 'cors';
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DescribeTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   DynamoDBDocumentClient,
   QueryCommand,
@@ -26,6 +26,34 @@ const client = new DynamoDBClient({
 });
 
 const docClient = DynamoDBDocumentClient.from(client);
+
+/**
+ * Healthcheck
+ */
+app.get('/liveness', (req: Request, res: Response) => {
+  res.status(200).json({
+    status: 'ok',
+    uptime: process.uptime(),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/readiness', async (req: Request, res: Response) => {
+  try {
+    await client.send(new DescribeTableCommand({ TableName: TABLE_NAME }));
+    res.status(200).json({
+      status: 'ok',
+      database: 'reachable',
+      table: TABLE_NAME,
+    });
+  } catch (error) {
+    console.error('Health check failed:', error);
+    res.status(503).json({
+      status: 'error',
+      database: 'unreachable',
+    });
+  }
+});
 
 /**
  * 1. GET /alerts?since=2026-12-12T22:25:23.591507+00:00
